@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AIR WRITE</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --ink: #0ff; --ink2: #f0f; --bg: #050510; --panel: rgba(255,255,255,0.04); --border: rgba(0,255,255,0.18); }
+  body { background: var(--bg); color: #fff; font-family: 'Space Mono', monospace; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+  #permScreen { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 200; gap: 28px; }
+  #permScreen h1 { display: none; }
+  .cam-icon { width: 90px; height: 90px; border: 2px solid var(--ink); border-radius: 18px; display: flex; align-items: center; justify-content: center; animation: glow 2s ease-in-out infinite; }
+  @keyframes glow { 0%,100%{box-shadow:0 0 20px rgba(0,255,255,0.15)} 50%{box-shadow:0 0 45px rgba(0,255,255,0.5)} }
+  .cam-icon svg { width: 44px; height: 44px; fill: var(--ink); }
+  #permScreen p { font-size: 0.72rem; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.4); text-align: center; line-height: 2.2; max-width: 360px; }
+  #permBtn { font-family: 'Space Mono', monospace; font-size: 0.75rem; letter-spacing: 4px; text-transform: uppercase; padding: 16px 40px; border: none; background: linear-gradient(90deg, #0ff, #f0f); color: #000; font-weight: 700; cursor: pointer; transition: opacity 0.2s, transform 0.2s; }
+  #permBtn:hover { opacity: 0.85; transform: scale(1.03); }
+  #permBtn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  #permError { font-size: 0.63rem; letter-spacing: 2px; color: #ff4455; text-transform: uppercase; display: none; text-align: center; max-width: 360px; line-height: 2.2; }
+
+  #loadingOverlay { position: fixed; inset: 0; background: var(--bg); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 150; gap: 22px; transition: opacity 0.5s; }
+  #loadingOverlay h2 { font-family: 'Bebas Neue', sans-serif; font-size: 3rem; letter-spacing: 10px; background: linear-gradient(90deg, var(--ink), var(--ink2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .loader { width: 240px; height: 2px; background: var(--border); position: relative; overflow: hidden; }
+  .loader::after { content: ''; position: absolute; left: -40%; width: 40%; height: 100%; background: var(--ink); animation: load 1s infinite; }
+  @keyframes load { to { left: 140%; } }
+  #loadMsg { font-size: 0.62rem; letter-spacing: 3px; text-transform: uppercase; color: rgba(255,255,255,0.4); }
+
+  header { display: none; align-items: center; justify-content: space-between; padding: 12px 24px; border-bottom: 1px solid var(--border); background: rgba(0,0,0,0.6); backdrop-filter: blur(10px); z-index: 10; flex-shrink: 0; }
+  header h1 { display: none; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .ctrl { font-family: 'Space Mono', monospace; font-size: 0.63rem; letter-spacing: 2px; text-transform: uppercase; padding: 7px 14px; border: 1px solid var(--border); background: var(--panel); color: var(--ink); cursor: pointer; transition: all 0.2s; }
+  .ctrl:hover { background: rgba(0,255,255,0.1); border-color: var(--ink); }
+  .color-btn { width: 26px; height: 26px; padding: 0; border: 2px solid transparent !important; cursor: pointer; }
+  .color-btn.active { border-color: #fff !important; }
+  .sep { width: 1px; height: 20px; background: var(--border); }
+  #sizeSlider { -webkit-appearance: none; width: 80px; height: 3px; background: var(--border); outline: none; cursor: pointer; }
+  #sizeSlider::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 6px var(--ink); }
+
+  .main { flex: 1; position: relative; overflow: hidden; display: none; }
+  #webcam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: 0; pointer-events: none; }
+  #drawCanvas, #overlayCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #overlayCanvas { pointer-events: none; }
+
+  .gesture-guide { position: absolute; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 10; pointer-events: none; }
+  .gesture-card { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: rgba(5,5,16,0.85); border: 1px solid var(--border); backdrop-filter: blur(8px); font-size: 0.58rem; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.35); transition: border-color 0.15s, color 0.15s, background 0.15s; }
+  .gc-draw  { border-left: 3px solid rgba(0,255,255,0.3); }
+  .gc-stop  { border-left: 3px solid rgba(255,255,255,0.2); }
+  .gc-erase { border-left: 3px solid rgba(255,136,0,0.3); }
+  .gc-move  { border-left: 3px solid rgba(255,0,255,0.3); }
+  .gesture-card.active-draw  { border-color: #0ff; border-left-color: #0ff; color: #0ff; background: rgba(0,255,255,0.07); }
+  .gesture-card.active-stop  { border-color: rgba(255,255,255,0.5); color: #fff; background: rgba(255,255,255,0.05); }
+  .gesture-card.active-erase { border-color: #ff8800; border-left-color: #ff8800; color: #ff8800; background: rgba(255,136,0,0.07); }
+  .gesture-card.active-move  { border-color: #f0f; border-left-color: #f0f; color: #f0f; background: rgba(255,0,255,0.07); }
+  .gesture-icon { font-size: 1.1rem; width: 20px; text-align: center; }
+
+  /* big gesture debug label */
+  #gestureLabel {
+    position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%);
+    font-family: 'Bebas Neue', sans-serif; font-size: 1.6rem; letter-spacing: 6px;
+    padding: 6px 20px; border-radius: 2px;
+    pointer-events: none; z-index: 10;
+    opacity: 0; transition: opacity 0.15s;
+    text-transform: uppercase;
+  }
+  #gestureLabel.show { opacity: 1; }
+
+  .status-bar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 20px; align-items: center; padding: 9px 22px; background: rgba(5,5,16,0.85); border: 1px solid var(--border); backdrop-filter: blur(8px); font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.5); z-index: 10; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; display: inline-block; margin-right: 6px; transition: background 0.3s, box-shadow 0.3s; }
+  .dot.live { background: #0f0; box-shadow: 0 0 6px #0f0; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+</style>
+</head>
+<body>
+
+<div id="permScreen">
+  <div class="cam-icon"><svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg></div>
+  <h1>AIR WRITE</h1>
+  <p>Draw in the air with simple hand gestures.<br>Camera access is needed to detect your hand.</p>
+  <button id="permBtn">Allow Camera &amp; Start</button>
+  <p id="permError"></p>
+</div>
+
+<div id="loadingOverlay">
+  <h2>LOADING</h2><div class="loader"></div><p id="loadMsg">Starting…</p>
+</div>
+
+<header id="appHeader">
+  <h1>AIR WRITE</h1>
+  <div class="controls">
+    <span style="font-size:0.58rem;letter-spacing:2px;color:rgba(255,255,255,0.3);text-transform:uppercase">color</span>
+    <button class="color-btn active" style="background:#0ff" data-color="#0ff"></button>
+    <button class="color-btn"        style="background:#f0f" data-color="#f0f"></button>
+    <button class="color-btn"        style="background:#ff0" data-color="#ff0"></button>
+    <button class="color-btn"        style="background:#0f0" data-color="#0f0"></button>
+    <button class="color-btn"        style="background:#fff" data-color="#fff"></button>
+    <div class="sep"></div>
+    <span style="font-size:0.58rem;letter-spacing:2px;color:rgba(255,255,255,0.3);text-transform:uppercase">size</span>
+    <input type="range" id="sizeSlider" min="2" max="24" value="6">
+    <div class="sep"></div>
+    <button id="undoBtn" class="ctrl">↩ Undo</button>
+  </div>
+</header>
+
+<div class="main" id="mainArea">
+  <video id="webcam" playsinline autoplay muted></video>
+  <canvas id="drawCanvas"></canvas>
+  <canvas id="overlayCanvas"></canvas>
+
+  <div class="gesture-guide">
+    <div class="gesture-card gc-draw"  id="gc-draw" ><span class="gesture-icon">☝️</span><span>Index only = paint</span></div>
+    <div class="gesture-card gc-stop"  id="gc-stop" ><span class="gesture-icon">🖐️</span><span>Open hand = stop</span></div>
+    <div class="gesture-card gc-erase" id="gc-erase"><span class="gesture-icon">✊</span><span>All fingers curled = erase</span></div>
+    <div class="gesture-card gc-move"  id="gc-move" ><span class="gesture-icon">✌️</span><span>Index + Middle = move</span></div>
+  </div>
+
+  <div id="gestureLabel"></div>
+
+  <div class="status-bar">
+    <span><span class="dot live"></span>Camera live</span>
+    <span><span class="dot" id="handDot"></span><span id="handStatus">No hand</span></span>
+    <span id="modeStatus">✦ IDLE</span>
+  </div>
+</div>
+
+<script type="module">
+import { FilesetResolver, HandLandmarker } from
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/vision_bundle.mjs";
+
+const $ = id => document.getElementById(id);
+const permScreen = $('permScreen'), permBtn = $('permBtn'), permError = $('permError');
+const loadingOvl = $('loadingOverlay'), appHeader = $('appHeader'), mainArea = $('mainArea');
+const video = $('webcam'), drawCvs = $('drawCanvas'), overCvs = $('overlayCanvas');
+const dCtx = drawCvs.getContext('2d'), oCtx = overCvs.getContext('2d');
+const gestureLabel = $('gestureLabel');
+
+let handLandmarker;
+let currentColor = '#0ff', brushSize = 6;
+let lastX = null, lastY = null;
+let undoStack = [];
+let strokes = [];       // [{color, size, points}] — vector store for move
+let activeStroke = null;
+
+// Move state
+let moveActive = false, moveStartX = 0, moveStartY = 0;
+let moveOffsetX = 0, moveOffsetY = 0;
+
+const ERASE_RADIUS = 55;
+
+// ── Gesture classifier ────────────────────────────────────────
+/*
+  DRAW  = ONLY index finger extended, others curled, thumb NOT touching index
+  OPEN  = index + middle + ring + pinky all extended (4 fingers up)
+  FIST  = ALL 4 fingers curled (no matter what thumb does)
+  MOVE  = index + middle extended, ring + pinky curled  (peace/V sign)
+
+  We deliberately avoid "pinch" (thumb touching index) because it's too close
+  to FIST and DRAW transitions. MOVE is now a clear V-sign instead.
+*/
+function classify(lm) {
+  const handH  = Math.abs(lm[0].y - lm[9].y) || 0.1;
+  const thresh = handH * 0.5; // tip must be this far above knuckle to count as extended
+
+  // Extended = fingertip y is well above the MCP (knuckle) y
+  const eIdx  = (lm[5].y  - lm[8].y)  > thresh; // index
+  const eMid  = (lm[9].y  - lm[12].y) > thresh; // middle
+  const eRing = (lm[13].y - lm[16].y) > thresh; // ring
+  const ePink = (lm[17].y - lm[20].y) > thresh; // pinky
+
+  // FIST: ALL four fingers curled down — most distinct, check first
+  if (!eIdx && !eMid && !eRing && !ePink) return 'fist';
+
+  // OPEN: all four up
+  if (eIdx && eMid && eRing && ePink) return 'open';
+
+  // MOVE (V / peace): index + middle up, ring + pinky down
+  if (eIdx && eMid && !eRing && !ePink) return 'move';
+
+  // DRAW: only index up
+  if (eIdx && !eMid && !eRing && !ePink) return 'draw';
+
+  return 'other';
+}
+
+// ── Resize ────────────────────────────────────────────────────
+function resize() {
+  const w = mainArea.offsetWidth, h = mainArea.offsetHeight;
+  const img = dCtx.getImageData(0, 0, drawCvs.width, drawCvs.height);
+  drawCvs.width = overCvs.width = w;
+  drawCvs.height = overCvs.height = h;
+  dCtx.putImageData(img, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+// ── Permission ────────────────────────────────────────────────
+permBtn.addEventListener('click', async () => {
+  permBtn.disabled = true; permBtn.textContent = 'Requesting…'; permError.style.display = 'none';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: 'user' } });
+    permScreen.style.display = 'none'; loadingOvl.style.display = 'flex';
+    video.srcObject = stream;
+    await new Promise(r => video.addEventListener('loadeddata', r, { once: true }));
+    setLoad('Camera ready · Fetching runtime…');
+    const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm");
+    setLoad('Downloading hand model…');
+    handLandmarker = await HandLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" },
+      numHands: 1, runningMode: "VIDEO"
+    });
+    loadingOvl.style.opacity = '0';
+    setTimeout(() => { loadingOvl.style.display = 'none'; }, 400);
+    appHeader.style.display = 'flex'; mainArea.style.display = 'block';
+    setTimeout(() => { resize(); detect(); }, 120);
+  } catch (err) {
+    permBtn.disabled = false; permBtn.textContent = 'Allow Camera & Start'; permError.style.display = 'block';
+    permError.textContent = err.name === 'NotAllowedError' ? '⚠ Camera denied. Allow it in browser settings.' : '⚠ ' + err.message;
+  }
+});
+function setLoad(t) { $('loadMsg').textContent = t; }
+
+// ── Stroke helpers ────────────────────────────────────────────
+function redrawAll(ox = 0, oy = 0) {
+  dCtx.clearRect(0, 0, drawCvs.width, drawCvs.height);
+  for (const s of strokes) {
+    if (s.points.length < 2) continue;
+    dCtx.beginPath();
+    dCtx.moveTo(s.points[0].x + ox, s.points[0].y + oy);
+    for (let i = 1; i < s.points.length; i++) dCtx.lineTo(s.points[i].x + ox, s.points[i].y + oy);
+    dCtx.strokeStyle = s.color; dCtx.lineWidth = s.size;
+    dCtx.lineCap = dCtx.lineJoin = 'round';
+    dCtx.shadowColor = s.color; dCtx.shadowBlur = s.size * 2.5;
+    dCtx.stroke(); dCtx.shadowBlur = 0;
+  }
+}
+
+function commitMove(ox, oy) {
+  for (const s of strokes) for (const p of s.points) { p.x += ox; p.y += oy; }
+}
+
+function finalizeStroke() {
+  if (activeStroke && activeStroke.points.length > 1) {
+    strokes.push(activeStroke);
+    saveUndo();
+  }
+  activeStroke = null; lastX = null; lastY = null;
+}
+
+function saveUndo() {
+  undoStack.push(JSON.parse(JSON.stringify(strokes)));
+  if (undoStack.length > 40) undoStack.shift();
+}
+
+// ── Gesture label helper ──────────────────────────────────────
+let labelTimer = null;
+function showLabel(text, color) {
+  gestureLabel.textContent = text;
+  gestureLabel.style.color = color;
+  gestureLabel.style.textShadow = `0 0 20px ${color}`;
+  gestureLabel.classList.add('show');
+  clearTimeout(labelTimer);
+  labelTimer = setTimeout(() => gestureLabel.classList.remove('show'), 600);
+}
+
+// ── Detection loop ────────────────────────────────────────────
+let lastVideoTime = -1;
+let lastGesture   = null;
+
+function detect() {
+  requestAnimationFrame(detect);
+  if (!handLandmarker || video.readyState < 2) return;
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+
+  const W = overCvs.width, H = overCvs.height;
+  const res = handLandmarker.detectForVideo(video, performance.now());
+  oCtx.clearRect(0, 0, W, H);
+
+  ['gc-draw','gc-stop','gc-erase','gc-move'].forEach(id => {
+    const el = $(id);
+    el.className = el.className.replace(/active-\w+/g, '').trim();
+  });
+
+  if (!res.landmarks?.length) {
+    if (lastGesture === 'draw') finalizeStroke();
+    if (moveActive) { commitMove(moveOffsetX, moveOffsetY); redrawAll(); moveActive = false; moveOffsetX = 0; moveOffsetY = 0; }
+    updateStatus(null); lastGesture = null; return;
+  }
+
+  const lm      = res.landmarks[0];
+  const gesture = classify(lm);
+
+  const mirX = x => (1 - x) * W;
+  const mirY = y => y * H;
+
+  // Fingertip positions
+  const ix  = mirX(lm[8].x),  iy  = mirY(lm[8].y);   // index tip
+  const mx2 = mirX(lm[12].x), my2 = mirY(lm[12].y);  // middle tip
+  const fcx = mirX(lm[9].x),  fcy = mirY(lm[9].y);   // fist center
+  // V-sign midpoint (between index + middle tips)
+  const vx = (ix + mx2) / 2,  vy = (iy + my2) / 2;
+
+  drawSkeleton(lm, W, H, gesture);
+
+  // Show label on gesture change
+  if (gesture !== lastGesture) {
+    if (gesture === 'draw')  showLabel('PAINT',  '#0ff');
+    if (gesture === 'open')  showLabel('STOP',   '#fff');
+    if (gesture === 'fist')  showLabel('ERASE',  '#ff8800');
+    if (gesture === 'move')  showLabel('MOVE',   '#f0f');
+  }
+
+  // ── Finalize stroke if leaving draw mode ──────────────────
+  if (lastGesture === 'draw' && gesture !== 'draw') finalizeStroke();
+
+  // ── Finalize move if leaving move mode ────────────────────
+  if (lastGesture === 'move' && gesture !== 'move' && moveActive) {
+    commitMove(moveOffsetX, moveOffsetY);
+    redrawAll(); moveActive = false; moveOffsetX = 0; moveOffsetY = 0;
+  }
+
+  lastGesture = gesture;
+
+  // ════════════════════════════════════════════════════════════
+  // FIST → local eraser
+  // ════════════════════════════════════════════════════════════
+  if (gesture === 'fist') {
+    $('gc-erase').classList.add('active-erase');
+    updateStatus('fist');
+
+    // Erase pixels
+    dCtx.save();
+    dCtx.globalCompositeOperation = 'destination-out';
+    dCtx.beginPath(); dCtx.arc(fcx, fcy, ERASE_RADIUS, 0, Math.PI*2); dCtx.fill();
+    dCtx.restore();
+
+    // Erase points from vector data
+    for (const s of strokes) s.points = s.points.filter(p => Math.hypot(p.x - fcx, p.y - fcy) > ERASE_RADIUS);
+    strokes = strokes.filter(s => s.points.length > 1);
+
+    // Eraser ring
+    oCtx.beginPath(); oCtx.arc(fcx, fcy, ERASE_RADIUS, 0, Math.PI*2);
+    oCtx.strokeStyle = '#ff8800'; oCtx.lineWidth = 2.5;
+    oCtx.shadowColor = '#ff8800'; oCtx.shadowBlur = 14; oCtx.stroke(); oCtx.shadowBlur = 0;
+    // X mark
+    const r = ERASE_RADIUS * 0.4;
+    oCtx.beginPath();
+    oCtx.moveTo(fcx - r, fcy - r); oCtx.lineTo(fcx + r, fcy + r);
+    oCtx.moveTo(fcx + r, fcy - r); oCtx.lineTo(fcx - r, fcy + r);
+    oCtx.strokeStyle = 'rgba(255,136,0,0.7)'; oCtx.lineWidth = 2; oCtx.stroke();
+    return;
+  }
+
+  // ════════════════════════════════════════════════════════════
+  // MOVE → V-sign (index + middle), drags all strokes
+  // ════════════════════════════════════════════════════════════
+  if (gesture === 'move') {
+    $('gc-move').classList.add('active-move');
+    updateStatus('move');
+
+    if (!moveActive) { moveActive = true; moveStartX = vx; moveStartY = vy; moveOffsetX = 0; moveOffsetY = 0; }
+    moveOffsetX = vx - moveStartX;
+    moveOffsetY = vy - moveStartY;
+    redrawAll(moveOffsetX, moveOffsetY);
+
+    // V cursor
+    oCtx.beginPath(); oCtx.arc(vx, vy, 14, 0, Math.PI*2);
+    oCtx.strokeStyle = '#f0f'; oCtx.lineWidth = 2.5;
+    oCtx.shadowColor = '#f0f'; oCtx.shadowBlur = 14; oCtx.stroke(); oCtx.shadowBlur = 0;
+    // arrow up
+    oCtx.beginPath(); oCtx.moveTo(vx, vy - 6); oCtx.lineTo(vx, vy - 28);
+    oCtx.moveTo(vx - 7, vy - 20); oCtx.lineTo(vx, vy - 28); oCtx.lineTo(vx + 7, vy - 20);
+    oCtx.strokeStyle = 'rgba(255,0,255,0.7)'; oCtx.lineWidth = 2; oCtx.stroke();
+    return;
+  }
+
+  // ════════════════════════════════════════════════════════════
+  // OPEN → stop painting
+  // ════════════════════════════════════════════════════════════
+  if (gesture === 'open') {
+    $('gc-stop').classList.add('active-stop');
+    updateStatus('open');
+    oCtx.beginPath(); oCtx.arc(mirX(lm[9].x), mirY(lm[9].y), 22, 0, Math.PI*2);
+    oCtx.strokeStyle = 'rgba(255,255,255,0.2)'; oCtx.lineWidth = 2; oCtx.stroke();
+    return;
+  }
+
+  // ════════════════════════════════════════════════════════════
+  // DRAW → index finger paints
+  // ════════════════════════════════════════════════════════════
+  if (gesture === 'draw') {
+    $('gc-draw').classList.add('active-draw');
+    updateStatus('draw');
+
+    if (!activeStroke) activeStroke = { color: currentColor, size: brushSize, points: [] };
+
+    if (lastX !== null) {
+      dCtx.beginPath(); dCtx.moveTo(lastX, lastY); dCtx.lineTo(ix, iy);
+      dCtx.strokeStyle = currentColor; dCtx.lineWidth = brushSize;
+      dCtx.lineCap = dCtx.lineJoin = 'round';
+      dCtx.shadowColor = currentColor; dCtx.shadowBlur = brushSize * 2.5;
+      dCtx.stroke(); dCtx.shadowBlur = 0;
+      activeStroke.points.push({ x: ix, y: iy });
+    } else {
+      activeStroke.points.push({ x: ix, y: iy });
+    }
+    lastX = ix; lastY = iy;
+
+    // Glow cursor
+    oCtx.beginPath(); oCtx.arc(ix, iy, brushSize / 2 + 5, 0, Math.PI * 2);
+    oCtx.strokeStyle = currentColor; oCtx.lineWidth = 2;
+    oCtx.shadowColor = currentColor; oCtx.shadowBlur = 14; oCtx.stroke(); oCtx.shadowBlur = 0;
+    oCtx.beginPath(); oCtx.arc(ix, iy, 3, 0, Math.PI * 2); oCtx.fillStyle = '#fff'; oCtx.fill();
+    return;
+  }
+
+  updateStatus('other');
+}
+
+// ── Skeleton ──────────────────────────────────────────────────
+function drawSkeleton(lm, W, H, gesture) {
+  const mx = x => (1-x)*W, my = y => y*H;
+  const edges = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+  const col = gesture==='draw'?'rgba(0,255,255,0.22)':gesture==='fist'?'rgba(255,136,0,0.25)':gesture==='move'?'rgba(255,0,255,0.25)':'rgba(255,255,255,0.12)';
+  oCtx.strokeStyle = col; oCtx.lineWidth = 1.5;
+  for (const [a,b] of edges) { oCtx.beginPath(); oCtx.moveTo(mx(lm[a].x), my(lm[a].y)); oCtx.lineTo(mx(lm[b].x), my(lm[b].y)); oCtx.stroke(); }
+  for (let i=0; i<21; i++) { oCtx.beginPath(); oCtx.arc(mx(lm[i].x), my(lm[i].y), i===8?5:2.5, 0, Math.PI*2); oCtx.fillStyle = i===8&&gesture==='draw'?currentColor:'rgba(255,255,255,0.22)'; oCtx.fill(); }
+}
+
+// ── Status bar ────────────────────────────────────────────────
+function updateStatus(g) {
+  const dot = $('handDot'), hs = $('handStatus'), ms = $('modeStatus');
+  const map = { null:['','','No hand','✦ IDLE'], draw:[currentColor,`0 0 6px ${currentColor}`,'Hand','✦ PAINTING'], open:['#aaa','','Hand','✦ STOPPED'], fist:['#ff8800','0 0 6px #ff8800','Hand','✦ ERASING'], move:['#f0f','0 0 6px #f0f','Hand','✦ MOVING'], other:['#888','','Hand','✦ IDLE'] };
+  const [bg, bs, h, m] = map[g] || map['other'];
+  dot.style.background = bg; dot.style.boxShadow = bs; hs.textContent = h; ms.textContent = m;
+}
+
+// ── Controls ──────────────────────────────────────────────────
+$('undoBtn').addEventListener('click', () => {
+  if (undoStack.length) { strokes = undoStack.pop(); redrawAll(); }
+  else { strokes = []; dCtx.clearRect(0, 0, drawCvs.width, drawCvs.height); }
+});
+
+document.querySelectorAll('.color-btn').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active'); currentColor = btn.dataset.color;
+}));
+
+$('sizeSlider').addEventListener('input', e => { brushSize = +e.target.value; });
+</script>
+</body>
+</html>
